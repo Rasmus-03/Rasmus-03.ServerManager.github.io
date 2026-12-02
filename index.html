@@ -101,6 +101,13 @@
   .dash-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .dash-actions .btn{font-size:11.5px;padding:6px 10px;border-radius:8px}
   .dash-actions .btn.on{background:var(--panel-blue);border-color:rgba(56,189,248,.5);color:#fff}
+  .dash-views{display:flex;align-items:center;gap:2px;flex-wrap:wrap;
+              border-bottom:1px solid var(--stroke);margin:-2px 0 -6px}
+  .dash-view{background:none;border:0;border-bottom:2px solid transparent;color:var(--secondary);
+             font:inherit;font-size:12.5px;padding:6px 10px;cursor:pointer;margin-bottom:-1px}
+  .dash-view:hover{color:var(--text)}
+  .dash-view.active{color:#fff;border-bottom-color:var(--blue)}
+  .dash-view.add{font-size:16px;line-height:1;padding:3px 10px;color:var(--secondary)}
   .dash-every{display:flex;align-items:center;gap:6px;color:var(--secondary);font-size:11.5px}
   .dash-every select{background:rgba(0,0,0,.3);border:1px solid var(--stroke);color:var(--text);
                      font:inherit;font-size:11.5px;border-radius:7px;padding:5px 7px}
@@ -340,7 +347,6 @@
                overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .jv-gauge{width:52px;height:52px;flex:none}
 
-  .jv-panels{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start}
   .jv-panel{padding:16px 18px}
   .jv-panel-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
   .jv-panel-head h3{margin:0;font-family:Rajdhani,system-ui,sans-serif;font-size:14.5px;font-weight:700;
@@ -623,7 +629,7 @@
 
     <section class="tab stack" id="tab-dashboard">
       <div class="dash-bar">
-        <div class="dash-where"><span class="dash-live"></span><span id="dash-updated">live</span></div>
+        <div class="dash-where"><span class="dash-live" id="dash-live"></span><span id="dash-updated">live</span></div>
         <div class="dash-actions">
           <label class="dash-every">Status every
             <select id="refresh-every" title="How often /api/status is read">
@@ -639,23 +645,26 @@
           <button class="btn" id="dash-cards" title="Choose which cards this view shows">
             <svg class="icon"><use href="#i-cube"/></svg>+ Cards
           </button>
+          <button class="btn" id="dash-undo" disabled title="Undo the last layout change">Undo</button>
           <button class="btn" id="dash-edit" title="Drag a card by its body, or move it with the arrows">
             <svg class="icon"><use href="#i-gauge"/></svg><span id="dash-edit-label">Edit layout</span>
           </button>
         </div>
       </div>
 
-      <!-- the gallery and the templates: which cards, in what order -->
+      <!-- views: one click for a composition, like the reference's tab row -->
+      <div class="dash-views" id="dash-views" role="tablist" aria-label="Dashboard views">
+        <button class="dash-view" data-view="overview" role="tab">Dashboard</button>
+        <button class="dash-view" data-view="system" role="tab">System</button>
+        <button class="dash-view" data-view="minimal" role="tab">Minimal</button>
+        <button class="dash-view add" id="dash-view-add" title="Choose cards">+</button>
+      </div>
+
+      <!-- the gallery: which cards this view shows -->
       <div class="dash-gallery" id="dash-gallery" hidden>
         <div class="dash-gallery-head">
           <h2>Cards</h2>
-          <div class="dash-templates">
-            <button class="btn" data-template="overview">Overview</button>
-            <button class="btn" data-template="system">System</button>
-            <button class="btn" data-template="minimal">Minimal</button>
-            <button class="btn" id="dash-undo" disabled>Undo</button>
-            <button class="btn" id="dash-reset">Reset</button>
-          </div>
+          <button class="btn" id="dash-reset">Reset to Dashboard</button>
         </div>
         <div class="dash-gallery-list" id="dash-gallery-list"></div>
       </div>
@@ -1550,10 +1559,14 @@ function machineCard(d) {
   machBar("mach-disk-bar", disk.used_percent, disk.low,
           !disk.low && disk.used_percent != null && disk.used_percent >= 85);
   const res = (d.minecraft && d.minecraft.resources) || {};
-  $("mach-mc").textContent = res.cpu_percent == null ? "\u2013" : res.cpu_percent + "%";
-  $("mach-mc-foot").textContent = res.rss_mb == null
-    ? "share of this Mac" : res.rss_mb + " MB RAM \u00b7 share of this Mac";
-  $("mach-note").textContent = "sampled live";
+  // A stopped JVM reports 0% and 0 MB; saying so reads like an idle server.
+  const mcAlive = !!(d.minecraft && (d.minecraft.pid || d.minecraft.port_open));
+  $("mach-mc").textContent = !mcAlive ? "\u2013"
+    : (res.cpu_percent == null ? "\u2013" : res.cpu_percent + "%");
+  $("mach-mc-foot").textContent = !mcAlive ? "server stopped"
+    : (res.rss_mb == null ? "share of this Mac"
+       : res.rss_mb + " MB RAM \u00b7 share of this Mac");
+  $("mach-note").textContent = load.error ? "top did not answer" : "sampled live";
 }
 
 async function getStatus() {
@@ -2541,15 +2554,21 @@ const DASH_CARDS = {
 };
 const DASH_DEFAULT = ["health", "briefing", "holdings", "mail", "schedule", "messages",
                       "machine", "resources", "minecraft", "orca"];
+// A view is only the set of cards it leaves out; the order comes from the one
+// default list, so adding a card cannot forget one of the views.
 const DASH_TEMPLATES = {
-  overview: { order: DASH_DEFAULT.slice(), hidden: [] },
-  system: { order: ["health", "machine", "resources", "minecraft", "orca",
-                    "holdings", "briefing", "mail", "schedule", "messages"],
-            hidden: ["briefing", "holdings", "mail", "schedule", "messages"] },
-  minimal: { order: DASH_DEFAULT.slice(),
-             hidden: ["mail", "schedule", "messages", "holdings", "machine",
-                      "resources", "minecraft", "orca"] },
+  overview: { hidden: [] },
+  system: { hidden: ["briefing", "holdings", "mail", "schedule", "messages"] },
+  minimal: { hidden: ["mail", "schedule", "messages", "holdings", "machine",
+                     "resources", "minecraft", "orca"] },
 };
+
+function dashTemplateLayout(name) {
+  const t = DASH_TEMPLATES[name];
+  if (!t) return null;
+  return { hidden: t.hidden.slice(),
+           order: DASH_DEFAULT.filter((id) => t.hidden.indexOf(id) < 0).concat(t.hidden) };
+}
 let DASH_LAYOUT = { order: DASH_DEFAULT.slice(), hidden: [] };
 let DASH_DRAG = null;
 let DASH_TIMER = null;
@@ -2602,6 +2621,7 @@ function dashApply() {
     anchor = card;
   });
   dashEmptyState();
+  dashViews();
   dashTools();
   dashGallery();
 }
@@ -2681,10 +2701,14 @@ function dashStep(card, dir) {
 
 function dashHide(id) {
   if (DASH_LAYOUT.hidden.indexOf(id) >= 0) return;
+  const card = dashCard(id);
+  const hadFocus = !!card && card.contains(document.activeElement);
   dashRemember();
-  if (DASH_LAYOUT.hidden.indexOf(id) < 0) DASH_LAYOUT.hidden.push(id);
+  DASH_LAYOUT.hidden.push(id);
   dashApply();
   dashSave();
+  // The × was on the card that just left; leave the keyboard somewhere useful.
+  if (hadFocus) { const cards = $("dash-cards"); if (cards) cards.focus(); }
 }
 
 function dashShow(id) {
@@ -2696,12 +2720,24 @@ function dashShow(id) {
 }
 
 function dashTemplate(name) {
-  const t = DASH_TEMPLATES[name];
+  const t = dashTemplateLayout(name);
   if (!t) return;
   dashRemember();
-  DASH_LAYOUT = { order: t.order.slice(), hidden: t.hidden.slice() };
+  DASH_LAYOUT = t;
   dashApply();
   dashSave();
+}
+
+// Which view the current arrangement equals; a custom one matches none, and
+// that is the honest answer rather than calling it a view it is not.
+function dashViews() {
+  const sig = JSON.stringify([DASH_LAYOUT.order, DASH_LAYOUT.hidden.slice().sort()]);
+  document.querySelectorAll("[data-view]").forEach((b) => {
+    const t = dashTemplateLayout(b.dataset.view);
+    const on = !!t && JSON.stringify([t.order, t.hidden.slice().sort()]) === sig;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
 }
 
 // One level of undo: a hide or a template is saved instantly, and without this
@@ -2797,8 +2833,9 @@ function dashInit() {
   $("dash-undo").addEventListener("click", dashUndo);
   $("dash-reset").addEventListener("click", () => dashTemplate("overview"));
   $("dash-empty-cards").addEventListener("click", () => { $("dash-gallery").hidden = false; });
-  document.querySelectorAll("[data-template]").forEach((b) =>
-    b.addEventListener("click", () => dashTemplate(b.dataset.template)));
+  $("dash-view-add").addEventListener("click", () => { $("dash-gallery").hidden = false; });
+  document.querySelectorAll("[data-view]").forEach((b) =>
+    b.addEventListener("click", () => dashTemplate(b.dataset.view)));
 
   const grid = $("dash-grid");
   grid.addEventListener("dragstart", (e) => {
