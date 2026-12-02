@@ -2615,19 +2615,16 @@ function jvHoldings(d) {
     ...(d.deposits ? [["Deposited", jvMoney(d.deposits.net, d.deposits.currency) +
       (d.deposits.count ? " · " + d.deposits.count + " in" : "")]] : []),
     ["Positions", String(pos.length)],
-    ...(d.missing && d.missing.length
-      ? [["Unpriced", d.missing.length + " of " + pos.length]] : []),
     ...(d.cash_dkk ? [["Cash", d.cash_dkk.toFixed(2).replace(".", ",") + " DKK"]] : []),
     ...(d.plan ? [["Plan", jvMoney(d.plan.monthly, "DKK") + "/md fra " +
       jvShortDay(d.plan.since)]] : []),
     ["Prices", (d.price_date ? jvShortDay(d.price_date) : "–") +
-      (stale ? " · " + stale + " ældre" : "")],
+      (stale ? " · " + stale + " ældre" : "") +
+      (d.missing && d.missing.length ? " · " + d.missing.length + " uden kurs" : "")],
     ["Source", d.source === "typed" ? "Your own list, priced daily" : "CSV export, no API"],
   ] : [
     ["Value", jvMoney(d.total_value, d.currency)],
     ["P/L", jvMoney(d.total_profit, d.currency) + " · " + jvPct(d.total_profit_pct)],
-    ...(d.missing && d.missing.length
-      ? [["Unpriced", d.missing.length + " of " + pos.length]] : []),
     ["Account", d.account || "—"],
     ["Read", d.updated || "—"],
   ]).map(([k, v]) => '<div class="jv-row"><span>' + smEsc(k) + '</span><span class="jv-v">' +
