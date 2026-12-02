@@ -1155,13 +1155,56 @@
 
 // The Pages copy is served by GitHub, so it needs the tunnel address and its
 // own bearer session instead of the cookie the Mac's own page gets.
-const API_BASE = "https://worthy-friendly-eft.ngrok-free.app";
+const API_BASE = "https://associated-establishing-spin-mother.trycloudflare.com";
 const LS_SESSION = "sm.session";
-// ngrok's free plan answers browser-ish requests with a warning page; this
-// header is what skips it, so every call carries it.
-const TUNNEL = { "ngrok-skip-browser-warning": "1" };
+// Cloudflare's tunnel needs no browser-warning bypass. The object stays the
+// place for a header a future tunnel would need; every call spreads it.
+const TUNNEL = {};
 let API = API_BASE;
 let SESSION = localStorage.getItem(LS_SESSION) || "";
+// tunnel_agent.py publishes the quick tunnel's current address to this file.
+// Cloudflare hands out a new random hostname on every restart, so the address
+// cannot live in the page alone: read the raw copy (fresher) and the page's own
+// copy (same origin) and trust whichever was written last.
+const TUNNEL_JSON_RAW = "https://raw.githubusercontent.com/Rasmus-03/Rasmus-03.ServerManager.github.io/main/tunnel.json";
+const TUNNEL_JSON_PAGE = "tunnel.json";
+
+function tunnelApi(value) {
+  try {
+    const u = new URL(String(value || ""));
+    if (u.protocol !== "https:" || u.username || u.password || u.port ||
+        u.pathname !== "/" || u.search || u.hash) return "";
+    if (!/^[a-z0-9.-]+$/i.test(u.hostname) || u.hostname.indexOf(".") < 0) return "";
+    return "https://" + u.hostname;
+  } catch (e) { return ""; }
+}
+
+async function tunnelAddress(url) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 2500);
+  try {
+    const res = await fetch(url, { cache: "no-store", signal: ctl.signal });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const api = tunnelApi(data && data.api);
+    if (!api) return null;
+    const at = Date.parse(data.updated || "");
+    return { api: api, at: Number.isFinite(at) ? at : 0 };
+  } catch (e) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function discoverTunnel() {
+  const found = (await Promise.all([
+    tunnelAddress(TUNNEL_JSON_RAW + "?ts=" + Date.now()),
+    tunnelAddress(TUNNEL_JSON_PAGE + "?ts=" + Date.now())
+  ])).filter(Boolean);
+  found.sort((a, b) => b.at - a.at);
+  return found.length ? found[0].api : API_BASE;
+}
 // The Mac also publishes its figures next to this page, sealed with the
 // dashboard password, for networks that block the tunnel outright. The key is
 // kept here as well, so a reload on such a network still opens the file.
@@ -3704,9 +3747,12 @@ setInterval(() => { if (!document.hidden && TAB === "inbox") inLoad(); }, 60000)
 // the state the panels keep (BRIEF_BUSY, HOLD_AT and the rest), and a `let`
 // read before its own declaration throws — which left the panels empty until
 // the next minute's tick filled them in.
-$("net-base").textContent = API;
-if (SESSION) { showConnect(false); getStatus(); getLog(); smLoadOrca(); briefLoad(); }
-else { showConnect(true); }
+(async () => {
+  API = await discoverTunnel();
+  $("net-base").textContent = API;
+  if (SESSION) { showConnect(false); getStatus(); getLog(); smLoadOrca(); briefLoad(); }
+  else { showConnect(true); }
+})();
 </script>
 </body>
 </html>
