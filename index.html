@@ -1341,6 +1341,11 @@ function jvHealth(h) {
   if (!box) return;
   if (!h || !Array.isArray(h.checks) || !h.checks.length) { box.hidden = true; return; }
   box.hidden = false;
+  // Every poll must not rewrite the strip under the pointer: the same answer
+  // leaves the DOM alone, so a tooltip or a selection survives the refresh.
+  const sig = JSON.stringify([h.state, h.summary, h.fix_first, h.checks]);
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
   const state = h.state === "bad" || h.state === "warn" ? h.state : "ok";
   $("jv-health-dot").className = "jv-health-dot" + (state === "ok" ? "" : " " + state);
   $("jv-health-summary").textContent = h.summary || "";
