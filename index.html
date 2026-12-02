@@ -1140,6 +1140,9 @@ function snapActive() { return Boolean(SNAP); }
 // Open the sealed file: with the key this browser already holds, or with the
 // password just typed. Returns the payloads, or null when nothing opens.
 async function snapOpen(password) {
+  // The same rule the server applies: a pasted code carries no spaces, and a
+  // newline from the clipboard must not turn a right password into a wrong key.
+  password = String(password || "").trim();
   let env;
   try {
     const res = await dashFetch(SNAP_FILE + "?t=" + Date.now(), { cache: "no-store" });
