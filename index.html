@@ -93,6 +93,61 @@
   .stack{display:flex;flex-direction:column;gap:18px}
   .tab.hidden{display:none}
 
+  /* ── dashboard layout: the cards you choose, in the order you put them ── */
+  .dash-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .dash-where{display:flex;align-items:center;gap:7px;color:var(--secondary);font-size:11.5px}
+  .dash-live{width:7px;height:7px;border-radius:50%;background:var(--green);
+             box-shadow:0 0 8px rgba(52,199,89,.55)}
+  .dash-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .dash-actions .btn{font-size:11.5px;padding:6px 10px;border-radius:8px}
+  .dash-actions .btn.on{background:var(--panel-blue);border-color:rgba(56,189,248,.5);color:#fff}
+  .dash-every{display:flex;align-items:center;gap:6px;color:var(--secondary);font-size:11.5px}
+  .dash-every select{background:rgba(0,0,0,.3);border:1px solid var(--stroke);color:var(--text);
+                     font:inherit;font-size:11.5px;border-radius:7px;padding:5px 7px}
+  .dash-grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+             align-items:start}
+  .dash-grid>*{min-width:0}
+  .dash-grid>.wide{grid-column:1/-1}
+  .dash-grid>.dash-group{display:flex;flex-direction:column;gap:14px}
+  .dash-grid.editing>[data-card]{outline:1px dashed rgba(56,189,248,.55);outline-offset:3px;
+                                 position:relative;cursor:grab}
+  .dash-grid.editing>.dragging{opacity:.45}
+  .dash-tools{position:absolute;top:-11px;right:8px;display:flex;gap:4px;z-index:6;cursor:default}
+  .dash-tools button{width:24px;height:24px;border-radius:7px;border:1px solid var(--stroke);
+                     background:#0d1622;color:var(--secondary);font:inherit;font-size:12px;
+                     line-height:1;display:grid;place-items:center;cursor:pointer;padding:0}
+  .dash-tools button:hover{color:#fff;border-color:rgba(56,189,248,.5)}
+  .dash-tools .grip{cursor:grab;color:#9fb4c9}
+  .dash-gallery{background:linear-gradient(180deg,rgba(16,24,34,.97),rgba(11,17,24,.97));
+                border:1px solid var(--stroke);border-radius:12px;padding:14px 16px;
+                display:flex;flex-direction:column;gap:12px}
+  .dash-gallery[hidden]{display:none}
+  .dash-gallery-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
+                     flex-wrap:wrap}
+  .dash-gallery-head h2{font-size:12px;margin:0;letter-spacing:.12em;text-transform:uppercase;
+                        color:var(--secondary)}
+  .dash-templates{display:flex;gap:6px;flex-wrap:wrap}
+  .dash-templates .btn{font-size:11px;padding:5px 9px;border-radius:7px}
+  .dash-gallery-list{display:flex;flex-wrap:wrap;gap:8px}
+  .dash-gallery-list button{display:flex;align-items:center;gap:7px;padding:6px 10px;
+                            border-radius:8px;border:1px solid var(--stroke);
+                            background:rgba(255,255,255,.03);color:var(--text);
+                            font:inherit;font-size:11.5px;cursor:pointer}
+  .dash-gallery-list button:hover{border-color:rgba(56,189,248,.45)}
+  .dash-gallery-list .on{color:var(--green)}
+  .dash-gallery-list .off{color:#64748b}
+  .mach{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:14px}
+  .mach-label{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--secondary)}
+  .mach-value{font-size:23px;font-weight:600;line-height:1.15;margin-top:4px;
+              font-variant-numeric:tabular-nums}
+  .mach-bar{height:4px;border-radius:3px;background:rgba(148,163,184,.16);margin-top:8px;
+            overflow:hidden}
+  .mach-bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--blue);
+              transition:width .35s ease}
+  .mach-bar i.hot{background:var(--red)}
+  .mach-bar i.warm{background:var(--orange)}
+  .mach-foot{font-size:10.5px;color:var(--secondary);margin-top:6px;line-height:1.3}
+
   /* ── metric tiles ────────────────────────────────────── */
   .metrics{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
   .metric{background:var(--row-bg);border:1px solid var(--stroke);border-radius:12px;padding:14px}
@@ -394,6 +449,7 @@
     .main{padding:16px;gap:14px}
     .page-title h1{font-size:24px}
     .grid,.metrics{grid-template-columns:1fr}
+    .dash-grid{grid-template-columns:minmax(0,1fr)}
   }
   @media (prefers-reduced-motion:reduce){
     *,*::before,*::after{animation:none!important;transition:none!important}
@@ -561,10 +617,47 @@
     </div>
 
     <section class="tab stack" id="tab-dashboard">
-      <div class="jv">
+      <div class="dash-bar">
+        <div class="dash-where"><span class="dash-live"></span><span id="dash-updated">live</span></div>
+        <div class="dash-actions">
+          <label class="dash-every">Status every
+            <select id="refresh-every" title="How often /api/status is read">
+              <option value="5">5 s</option>
+              <option value="15">15 s</option>
+              <option value="60">1 min</option>
+              <option value="300">5 min</option>
+            </select>
+          </label>
+          <button class="btn" id="dash-refresh" title="Read every panel again">
+            <svg class="icon"><use href="#i-restart"/></svg>Refresh
+          </button>
+          <button class="btn" id="dash-cards" title="Choose which cards this view shows">
+            <svg class="icon"><use href="#i-cube"/></svg>+ Cards
+          </button>
+          <button class="btn" id="dash-edit" title="Drag a card by its body, or move it with the arrows">
+            <svg class="icon"><use href="#i-gauge"/></svg><span id="dash-edit-label">Edit layout</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- the gallery and the templates: which cards, in what order -->
+      <div class="dash-gallery" id="dash-gallery" hidden>
+        <div class="dash-gallery-head">
+          <h2>Cards</h2>
+          <div class="dash-templates">
+            <button class="btn" data-template="overview">Overview</button>
+            <button class="btn" data-template="system">System</button>
+            <button class="btn" data-template="minimal">Minimal</button>
+            <button class="btn" id="dash-reset">Reset</button>
+          </div>
+        </div>
+        <div class="dash-gallery-list" id="dash-gallery-list"></div>
+      </div>
+
+      <div class="dash-grid" id="dash-grid">
 
         <!-- system health: one light for the checks that fail quietly -->
-        <section class="jv-frame jv-health" id="jv-health" hidden>
+        <section class="jv jv-frame jv-health wide" id="jv-health" data-card="health" hidden>
           <div class="jv-health-head">
             <span class="jv-health-dot" id="jv-health-dot"></span>
             <h3>System <span>/</span> Health</h3>
@@ -574,6 +667,8 @@
           <div class="jv-health-checks" id="jv-health-checks"></div>
           <div class="jv-health-fix" id="jv-health-fix" hidden></div>
         </section>
+
+        <section class="jv dash-group wide" data-card="briefing">
 
         <!-- telemetry header -->
         <header class="jv-head jv-frame">
@@ -690,8 +785,11 @@
 
         </section>
 
+        </section>
+
         <!-- holdings: a row of its own under the three panels, full width like
              the header, so a value-over-time graph has room beside the figures -->
+        <section class="jv dash-group wide" data-card="holdings">
         <div class="jv-panel violet jv-frame" id="jv-hold-panel">
           <div class="jv-panel-head">
             <span class="jv-tile violet"><svg class="icon"><use href="#i-cube"/></svg></span>
@@ -706,8 +804,40 @@
             <div class="jv-chart" id="jv-chart"></div>
           </div>
         </div>
+        </section>
+
+      <div class="card" data-card="machine">
+        <div class="card-head"><svg class="icon"><use href="#i-gauge"/></svg><h2>Machine</h2>
+          <span class="dim" id="mach-note" style="margin-left:auto;font-size:11px"></span>
+        </div>
+        <div class="mach">
+          <div class="mach-item">
+            <div class="mach-label">CPU</div>
+            <div class="mach-value" id="mach-cpu">–</div>
+            <div class="mach-bar"><i id="mach-cpu-bar"></i></div>
+            <div class="mach-foot">all processes, 1 min average</div>
+          </div>
+          <div class="mach-item">
+            <div class="mach-label">Memory</div>
+            <div class="mach-value" id="mach-ram">–</div>
+            <div class="mach-bar"><i id="mach-ram-bar"></i></div>
+            <div class="mach-foot" id="mach-ram-foot"></div>
+          </div>
+          <div class="mach-item">
+            <div class="mach-label">Disk free</div>
+            <div class="mach-value" id="mach-disk">–</div>
+            <div class="mach-bar"><i id="mach-disk-bar"></i></div>
+            <div class="mach-foot" id="mach-disk-foot"></div>
+          </div>
+          <div class="mach-item">
+            <div class="mach-label">Minecraft</div>
+            <div class="mach-value" id="mach-mc">–</div>
+            <div class="mach-foot" id="mach-mc-foot">share of this Mac</div>
+          </div>
+        </div>
       </div>
-      <div class="card">
+
+      <div class="card" data-card="resources">
         <div class="card-head"><svg class="icon"><use href="#i-gauge"/></svg><h2>Resource Overview</h2></div>
         <div class="metrics">
           <div class="metric">
@@ -733,8 +863,7 @@
         </div>
       </div>
 
-      <div class="grid">
-        <div class="card">
+        <div class="card" data-card="minecraft">
           <div class="card-head"><svg class="icon"><use href="#i-server"/></svg><h2>Minecraft — Paper</h2></div>
           <div class="rows">
             <div class="row"><span>Service</span><span id="rows-service"><span class="pill idle">…</span></span></div>
@@ -763,7 +892,7 @@
                style="display:none;color:var(--red);font-size:11.5px;line-height:1.45;margin-top:8px"></div>
         </div>
 
-        <div class="card">
+        <div class="card" data-card="orca">
           <div class="card-head"><svg class="icon"><use href="#i-terminal"/></svg><h2>Orca</h2></div>
           <div class="rows">
             <div class="row"><span>Orca app</span><span id="orca-app"><span class="pill idle">…</span></span></div>
@@ -785,6 +914,8 @@
           </p>
         </div>
       </div>
+
+      <div id="dash-shelf" hidden></div>
     </section>
 
     <section class="tab hidden" id="tab-console">
@@ -1372,6 +1503,46 @@ function jvHealth(h) {
   }
 }
 
+function machBar(id, percent, hot, warm) {
+  const el = $(id);
+  if (!el) return;
+  const p = Math.max(0, Math.min(100, Number(percent) || 0));
+  el.style.width = p + "%";
+  el.className = hot ? "hot" : (warm ? "warm" : "");
+}
+
+// The Machine card: this Mac's own CPU and memory, the server disk, and the
+// share the Minecraft processes take. Same numbers the sidebar reads, laid out
+// like the big-number cards the reference dashboard uses.
+function machineCard(d) {
+  if (!$("mach-cpu")) return;
+  const machine = d.machine || {};
+  const load = machine.load || {};
+  const cpu = load.cpu_percent;
+  $("mach-cpu").textContent = cpu == null ? "\u2013" : cpu + "%";
+  machBar("mach-cpu-bar", cpu, cpu != null && cpu >= 85, cpu != null && cpu >= 65);
+  const used = load.ram_used_gb, total = load.ram_total_gb;
+  $("mach-ram").textContent = used == null
+    ? "\u2013" : (total ? used + " / " + Math.round(total) + " GB" : used + " GB");
+  $("mach-ram-foot").textContent = total && load.ram_percent != null
+    ? load.ram_percent + "% in use" : "used";
+  machBar("mach-ram-bar", load.ram_percent, load.ram_percent >= 90, load.ram_percent >= 75);
+  const disks = machine.disks || [];
+  const disk = disks.find((x) => x.key === "server") || disks[0] || {};
+  $("mach-disk").textContent = disk.free_gb == null ? "\u2013" : disk.free_gb + " GB";
+  $("mach-disk-foot").textContent = disk.mounted
+    ? "free" + (disk.total_gb ? " of " + Math.round(disk.total_gb) + " GB" : "") +
+      " \u00b7 " + (disk.used_percent == null ? "?" : disk.used_percent) + "% used"
+    : "server disk not mounted";
+  machBar("mach-disk-bar", disk.used_percent, disk.low,
+          !disk.low && disk.used_percent != null && disk.used_percent >= 85);
+  const res = (d.minecraft && d.minecraft.resources) || {};
+  $("mach-mc").textContent = res.cpu_percent == null ? "\u2013" : res.cpu_percent + "%";
+  $("mach-mc-foot").textContent = res.rss_mb == null
+    ? "share of this Mac" : res.rss_mb + " MB RAM \u00b7 share of this Mac";
+  $("mach-note").textContent = "sampled live";
+}
+
 async function getStatus() {
   if (!API || !SESSION) return;
   const seq = ++STATUS.seq;
@@ -1380,6 +1551,9 @@ async function getStatus() {
     const d = await r.json();
     if (seq !== STATUS.seq) return; // a newer poll has already answered
     jvHealth(d.health);
+    machineCard(d);
+    const stamp = $("dash-updated");
+    if (stamp) stamp.textContent = "updated " + (d.time ? d.time.slice(11) : "now");
     const mc = d.minecraft;
     const running = mc.launchd_state === "running" || mc.port_open;
     const players = mc.players ? `${mc.players.online} / ${mc.players.max}` : null;
@@ -2332,7 +2506,263 @@ document.querySelectorAll("[data-copy]").forEach((btn) =>
     setTimeout(() => { btn.innerHTML = original; }, 1500);
   }));
 
-setInterval(getStatus, 5000);
+/* ── dashboard layout: the cards you choose, in the order you put them ─────
+   The reference dashboard's best idea is that its page is a set of cards you
+   add, hide and drag around. This is that, over the panels this page already
+   has: the arrangement lives in localStorage, so each browser keeps its own
+   (the sealed copy on Pages is a different origin and has its own layout). */
+const LAYOUT_KEY = "dash.layout.v1";
+const DASH_CARDS = {
+  health: "Health",
+  briefing: "Today / Briefing",
+  holdings: "Holdings",
+  machine: "Machine",
+  resources: "Resource overview",
+  minecraft: "Minecraft",
+  orca: "Orca",
+};
+const DASH_DEFAULT = ["health", "briefing", "holdings", "machine", "resources", "minecraft", "orca"];
+const DASH_TEMPLATES = {
+  overview: { order: DASH_DEFAULT.slice(), hidden: [] },
+  system: { order: ["health", "machine", "resources", "minecraft", "orca", "briefing", "holdings"],
+            hidden: ["briefing", "holdings"] },
+  minimal: { order: DASH_DEFAULT.slice(),
+             hidden: ["holdings", "machine", "resources", "minecraft", "orca"] },
+};
+let DASH_LAYOUT = { order: DASH_DEFAULT.slice(), hidden: [] };
+let DASH_DRAG = null;
+let DASH_TIMER = null;
+
+function dashCard(id) {
+  return document.querySelector('[data-card="' + id + '"]');
+}
+
+function dashLoad() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAYOUT_KEY) || "null");
+    if (raw && Array.isArray(raw.order)) {
+      DASH_LAYOUT = {
+        order: raw.order.filter((id) => DASH_CARDS[id]),
+        hidden: (raw.hidden || []).filter((id) => DASH_CARDS[id]),
+      };
+    }
+  } catch (e) { /* a broken value is not worth losing the page over */ }
+  // A card shipped after the layout was saved is unknown to that saved order;
+  // it joins at the end instead of disappearing.
+  DASH_DEFAULT.forEach((id) => {
+    if (DASH_LAYOUT.order.indexOf(id) < 0) DASH_LAYOUT.order.push(id);
+  });
+}
+
+function dashSave() {
+  try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(DASH_LAYOUT)); } catch (e) {}
+}
+
+function dashApply() {
+  const grid = $("dash-grid"), shelf = $("dash-shelf");
+  if (!grid || !shelf) return;
+  DASH_LAYOUT.order.forEach((id) => {
+    const card = dashCard(id);
+    if (!card) return;
+    if (DASH_LAYOUT.hidden.indexOf(id) >= 0) shelf.appendChild(card);
+    else grid.appendChild(card);
+  });
+  dashTools();
+  dashGallery();
+}
+
+function dashVisible() {
+  return Array.from($("dash-grid").children)
+    .filter((el) => el.dataset && el.dataset.card);
+}
+
+function dashOrderFromDOM() {
+  const order = dashVisible().map((el) => el.dataset.card);
+  DASH_DEFAULT.forEach((id) => {
+    if (DASH_LAYOUT.hidden.indexOf(id) >= 0 && order.indexOf(id) < 0) order.push(id);
+  });
+  return order;
+}
+
+function dashEditing() {
+  const grid = $("dash-grid");
+  return !!grid && grid.classList.contains("editing");
+}
+
+function dashTools() {
+  document.querySelectorAll(".dash-tools").forEach((el) => el.remove());
+  const editing = dashEditing();
+  document.querySelectorAll("[data-card]").forEach((card) => {
+    card.draggable = editing;
+    if (!editing) return;
+    const tools = document.createElement("div");
+    tools.className = "dash-tools";
+    const buttons = [
+      ["\u28ff", "Drag to move this card", null, "grip"],
+      ["\u2191", "Move this card up", -1],
+      ["\u2193", "Move this card down", 1],
+      ["\u00d7", "Hide this card", "hide"],
+    ];
+    buttons.forEach(([label, title, how, cls]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.title = title;
+      if (cls) b.className = cls;
+      b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (how === "hide") dashHide(card.dataset.card);
+        else if (how) dashStep(card, how);
+      });
+      tools.appendChild(b);
+    });
+    card.appendChild(tools);
+  });
+}
+
+function dashStep(card, dir) {
+  const cards = dashVisible();
+  const at = cards.indexOf(card);
+  const other = cards[at + dir];
+  if (at < 0 || !other) return;
+  const grid = $("dash-grid");
+  if (dir < 0) grid.insertBefore(card, other);
+  else grid.insertBefore(other, card);
+  DASH_LAYOUT.order = dashOrderFromDOM();
+  dashSave();
+}
+
+function dashHide(id) {
+  if (DASH_LAYOUT.hidden.indexOf(id) < 0) DASH_LAYOUT.hidden.push(id);
+  dashApply();
+  dashSave();
+}
+
+function dashShow(id) {
+  DASH_LAYOUT.hidden = DASH_LAYOUT.hidden.filter((x) => x !== id);
+  DASH_LAYOUT.order = DASH_LAYOUT.order.filter((x) => x !== id);
+  DASH_LAYOUT.order.push(id);
+  dashApply();
+  dashSave();
+}
+
+function dashTemplate(name) {
+  const t = DASH_TEMPLATES[name];
+  if (!t) return;
+  DASH_LAYOUT = { order: t.order.slice(), hidden: t.hidden.slice() };
+  dashApply();
+  dashSave();
+}
+
+function dashGallery() {
+  const list = $("dash-gallery-list");
+  if (!list) return;
+  list.textContent = "";
+  DASH_DEFAULT.forEach((id) => {
+    const shown = DASH_LAYOUT.hidden.indexOf(id) < 0;
+    const b = document.createElement("button");
+    b.type = "button";
+    b.title = shown ? "Hide this card" : "Add this card";
+    const dot = document.createElement("span");
+    dot.className = shown ? "on" : "off";
+    dot.textContent = shown ? "\u25cf" : "\u25cb";
+    const label = document.createElement("span");
+    label.textContent = DASH_CARDS[id];
+    b.append(dot, label);
+    b.addEventListener("click", () => { if (shown) dashHide(id); else dashShow(id); });
+    list.appendChild(b);
+  });
+}
+
+function dashSetEditing(on) {
+  const grid = $("dash-grid");
+  if (!grid) return;
+  grid.classList.toggle("editing", on);
+  $("dash-edit").classList.toggle("on", on);
+  $("dash-edit-label").textContent = on ? "Done" : "Edit layout";
+  dashTools();
+}
+
+function dashRefreshAll() {
+  getStatus();
+  briefLoad();
+  holdLoad();
+  smLoadOrca();
+  if (TAB === "console") getLog();
+}
+
+function dashSchedule() {
+  if (DASH_TIMER) clearTimeout(DASH_TIMER);
+  let secs = Number(localStorage.getItem("dash.refresh") || 5);
+  if (!(secs >= 5)) secs = 5;
+  DASH_TIMER = setTimeout(async () => {
+    try { await getStatus(); } finally { dashSchedule(); }
+  }, secs * 1000);
+}
+
+function dashInit() {
+  dashLoad();
+  dashApply();
+  const every = $("refresh-every");
+  const saved = localStorage.getItem("dash.refresh");
+  if (every && saved && ["5", "15", "60", "300"].indexOf(saved) >= 0) every.value = saved;
+  if (every) every.addEventListener("change", () => {
+    localStorage.setItem("dash.refresh", every.value);
+    dashSchedule();
+    getStatus();
+  });
+  $("dash-refresh").addEventListener("click", dashRefreshAll);
+  $("dash-cards").addEventListener("click", () => {
+    const g = $("dash-gallery");
+    if (g) g.hidden = !g.hidden;
+  });
+  $("dash-edit").addEventListener("click", () => dashSetEditing(!dashEditing()));
+  $("dash-reset").addEventListener("click", () => dashTemplate("overview"));
+  document.querySelectorAll("[data-template]").forEach((b) =>
+    b.addEventListener("click", () => dashTemplate(b.dataset.template)));
+
+  const grid = $("dash-grid");
+  grid.addEventListener("dragstart", (e) => {
+    const card = e.target.closest("[data-card]");
+    if (!dashEditing() || !card) return;
+    DASH_DRAG = card;
+    card.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", card.dataset.card);
+  });
+  grid.addEventListener("dragend", () => {
+    if (DASH_DRAG) DASH_DRAG.classList.remove("dragging");
+    DASH_DRAG = null;
+  });
+  grid.addEventListener("dragover", (e) => {
+    if (!dashEditing()) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  });
+  grid.addEventListener("drop", (e) => {
+    if (!DASH_DRAG) return;
+    e.preventDefault();
+    const target = e.target.closest("[data-card]");
+    if (target && target !== DASH_DRAG) {
+      const box = target.getBoundingClientRect();
+      const after = e.clientY - box.top > box.height / 2;
+      grid.insertBefore(DASH_DRAG, after ? target.nextSibling : target);
+    }
+    DASH_DRAG.classList.remove("dragging");
+    DASH_DRAG = null;
+    DASH_LAYOUT.order = dashOrderFromDOM();
+    dashSave();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (dashEditing()) dashSetEditing(false);
+    const g = $("dash-gallery");
+    if (g) g.hidden = true;
+  });
+  dashSchedule();
+}
+
+dashInit();
 setInterval(() => { if (!document.hidden && TAB === "dashboard" && SESSION) smLoadOrca(); }, 5000);
 setInterval(() => { if (!document.hidden && TAB === "console") getLog(); }, 4000);
 // The briefing changes slower than a status poll, so it keeps its own beat, and
