@@ -204,6 +204,36 @@
             background:linear-gradient(180deg,rgba(15,24,36,.97),rgba(10,16,24,.97));
             box-shadow:0 10px 30px rgba(0,0,0,.28)}
 
+  /* One light for the checks that can fail quietly. The page reads it from
+     /api/status, so the sealed copy carries it too; a check the Mac cannot
+     answer is idle, not green. */
+  .jv-health{display:flex;flex-direction:column;gap:9px;padding:13px 18px}
+  .jv-health[hidden]{display:none}
+  .jv-health-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .jv-health-head h3{margin:0;font-family:Rajdhani,system-ui,sans-serif;font-size:14.5px;
+                     font-weight:700;letter-spacing:.02em;color:#f1f5f9;white-space:nowrap}
+  .jv-health-head h3 span{color:var(--jv-cyan);margin:0 3px}
+  .jv-health-summary{font-size:11.5px;color:#8fa3b8}
+  .jv-health-head .jv-pill{margin-left:auto}
+  .jv-health-dot{width:11px;height:11px;border-radius:50%;flex:none;
+                 background:var(--jv-emerald);box-shadow:0 0 0 4px rgba(34,197,94,.12)}
+  .jv-health-dot.warn{background:var(--jv-amber);box-shadow:0 0 0 4px rgba(245,158,11,.12)}
+  .jv-health-dot.bad{background:var(--jv-crimson);box-shadow:0 0 0 4px rgba(239,68,68,.12)}
+  .jv-health-checks{display:flex;flex-wrap:wrap;gap:8px}
+  .jv-hcheck{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:8px;
+             border:1px solid var(--jv-line);background:var(--jv-nested);
+             font-size:10.5px;color:#7c8ea3;white-space:nowrap}
+  .jv-hcheck i{width:7px;height:7px;border-radius:50%;flex:none;background:#475569}
+  .jv-hcheck b{color:#cbd5e1;font-weight:600}
+  .jv-hcheck.ok i{background:var(--jv-emerald)}
+  .jv-hcheck.warn i{background:var(--jv-amber)}
+  .jv-hcheck.warn{border-color:rgba(245,158,11,.28)}
+  .jv-hcheck.bad i{background:var(--jv-crimson)}
+  .jv-hcheck.bad{border-color:rgba(239,68,68,.32)}
+  .jv-health-fix{padding-top:8px;border-top:1px dashed rgba(148,163,184,.18);
+                 font-size:11px;color:#fbbf24}
+  .jv-health-fix[hidden]{display:none}
+
   .jv-head{display:flex;align-items:center;gap:14px;padding:16px 18px;
            background:radial-gradient(700px 150px at 0% 0%,rgba(56,189,248,.07),transparent 62%),
                       linear-gradient(180deg,rgba(15,24,36,.97),rgba(10,16,24,.97))}
@@ -532,6 +562,18 @@
 
     <section class="tab stack" id="tab-dashboard">
       <div class="jv">
+
+        <!-- system health: one light for the checks that fail quietly -->
+        <section class="jv-frame jv-health" id="jv-health" hidden>
+          <div class="jv-health-head">
+            <span class="jv-health-dot" id="jv-health-dot"></span>
+            <h3>System <span>/</span> Health</h3>
+            <span class="jv-health-summary" id="jv-health-summary"></span>
+            <span class="jv-pill" id="jv-health-state">–</span>
+          </div>
+          <div class="jv-health-checks" id="jv-health-checks"></div>
+          <div class="jv-health-fix" id="jv-health-fix" hidden></div>
+        </section>
 
         <!-- telemetry header -->
         <header class="jv-head jv-frame">
@@ -1292,6 +1334,36 @@ document.addEventListener("visibilitychange", () => {
   if (TAB === "dashboard") { smLoadOrca(); briefLoad(); }
 });
 
+// One light for the checks that can fail quietly. The backend decides what is
+// ok, warn, bad or idle; the page only says it the same way every poll.
+function jvHealth(h) {
+  const box = $("jv-health");
+  if (!box) return;
+  if (!h || !Array.isArray(h.checks) || !h.checks.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const state = h.state === "bad" || h.state === "warn" ? h.state : "ok";
+  $("jv-health-dot").className = "jv-health-dot" + (state === "ok" ? "" : " " + state);
+  $("jv-health-summary").textContent = h.summary || "";
+  const pill = $("jv-health-state");
+  pill.textContent = state === "ok" ? "all clear" : (state === "bad" ? "action needed" : "attention");
+  pill.className = "jv-pill " + (state === "ok" ? "cyan" : (state === "bad" ? "bad" : "amber"));
+  $("jv-health-checks").innerHTML = h.checks.map((c) => {
+    const cls = "jv-hcheck " + (["ok", "warn", "bad", "idle"].indexOf(c.state) >= 0
+      ? c.state : "idle");
+    const tip = c.fix || c.detail || "";
+    return `<span class="${cls}" title="${smEsc(tip)}"><i></i><b>${smEsc(c.label)}</b>` +
+      `<span>${smEsc(c.detail || "")}</span></span>`;
+  }).join("");
+  const fix = $("jv-health-fix");
+  if (h.fix_first) {
+    fix.hidden = false;
+    fix.textContent = "Fix first: " + h.fix_first;
+  } else {
+    fix.hidden = true;
+    fix.textContent = "";
+  }
+}
+
 async function getStatus() {
   if (!API || !SESSION) return;
   const seq = ++STATUS.seq;
@@ -1299,6 +1371,7 @@ async function getStatus() {
     const r = await api("/api/status", { headers: { Accept: "application/json" } });
     const d = await r.json();
     if (seq !== STATUS.seq) return; // a newer poll has already answered
+    jvHealth(d.health);
     const mc = d.minecraft;
     const running = mc.launchd_state === "running" || mc.port_open;
     const players = mc.players ? `${mc.players.online} / ${mc.players.max}` : null;
