@@ -136,6 +136,11 @@
   .dash-gallery-list button:hover{border-color:rgba(56,189,248,.45)}
   .dash-gallery-list .on{color:var(--green)}
   .dash-gallery-list .off{color:#64748b}
+  .dash-empty{padding:22px;border:1px dashed var(--stroke);border-radius:12px;
+              color:var(--secondary);font-size:12.5px;text-align:center}
+  .dash-empty[hidden]{display:none}
+  .dash-empty .btn{margin-left:8px;vertical-align:middle}
+  .dash-live.down{background:var(--red);box-shadow:0 0 8px rgba(255,69,58,.5)}
   .mach{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:14px}
   .mach-label{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--secondary)}
   .mach-value{font-size:23px;font-weight:600;line-height:1.15;margin-top:4px;
@@ -648,6 +653,7 @@
             <button class="btn" data-template="overview">Overview</button>
             <button class="btn" data-template="system">System</button>
             <button class="btn" data-template="minimal">Minimal</button>
+            <button class="btn" id="dash-undo" disabled>Undo</button>
             <button class="btn" id="dash-reset">Reset</button>
           </div>
         </div>
@@ -750,9 +756,10 @@
           </div>
         </section>
 
-        <!-- mail, schedule, messages -->
-        <section class="jv-panels">
-          <div class="jv-panel amber jv-frame">
+        </section>
+
+        <!-- mail, schedule and messages: three cards, not one block -->
+        <div class="jv-panel amber jv-frame jv" data-card="mail">
             <div class="jv-panel-head">
               <span class="jv-tile amber"><svg class="icon"><use href="#i-mail"/></svg></span>
               <h3>Important <span>/</span> Mail stream</h3>
@@ -764,7 +771,7 @@
             <div class="jv-list" id="jv-mail"></div>
           </div>
 
-          <div class="jv-panel cyan jv-frame">
+          <div class="jv-panel cyan jv-frame jv" data-card="schedule">
             <div class="jv-panel-head">
               <span class="jv-tile cyan"><svg class="icon"><use href="#i-calendar"/></svg></span>
               <h3>Today <span>/</span> Schedule</h3>
@@ -774,7 +781,7 @@
             <div class="jv-upnext" id="jv-next"></div>
           </div>
 
-          <div class="jv-panel cyan jv-frame">
+          <div class="jv-panel cyan jv-frame jv" data-card="messages">
             <div class="jv-panel-head">
               <span class="jv-tile cyan"><svg class="icon"><use href="#i-terminal"/></svg></span>
               <h3>Messages <span>/</span> Today</h3>
@@ -782,10 +789,6 @@
             </div>
             <div class="jv-list" id="jv-messages"></div>
           </div>
-
-        </section>
-
-        </section>
 
         <!-- holdings: a row of its own under the three panels, full width like
              the header, so a value-over-time graph has room beside the figures -->
@@ -815,7 +818,7 @@
             <div class="mach-label">CPU</div>
             <div class="mach-value" id="mach-cpu">–</div>
             <div class="mach-bar"><i id="mach-cpu-bar"></i></div>
-            <div class="mach-foot">all processes, 1 min average</div>
+            <div class="mach-foot">all processes, sampled now</div>
           </div>
           <div class="mach-item">
             <div class="mach-label">Memory</div>
@@ -824,7 +827,7 @@
             <div class="mach-foot" id="mach-ram-foot"></div>
           </div>
           <div class="mach-item">
-            <div class="mach-label">Disk free</div>
+            <div class="mach-label">Server disk</div>
             <div class="mach-value" id="mach-disk">–</div>
             <div class="mach-bar"><i id="mach-disk-bar"></i></div>
             <div class="mach-foot" id="mach-disk-foot"></div>
@@ -913,6 +916,10 @@
             Orca Web only listens on the Mac's own network; it is not reachable through the dashboard tunnel.
           </p>
         </div>
+      </div>
+
+      <div class="dash-empty" id="dash-empty" hidden>
+        Every card is hidden. <button class="btn" id="dash-empty-cards">+ Cards</button>
       </div>
 
       <div id="dash-shelf" hidden></div>
@@ -1445,6 +1452,10 @@ function markUnknown() {
   pill($("net-orca"), "Unknown", "unknown");
   $("page-sub").textContent = "Server Manager · no answer from the Mac";
   $("reload-page").style.display = "";
+  const liveDot = $("dash-live");
+  if (liveDot) liveDot.classList.add("down");
+  const stamp = $("dash-updated");
+  if (stamp) stamp.textContent = "no answer";
   // Last poll's share is not this poll's: leave the machine numbers as they
   // are (they say unknown above) and drop the server's share entirely.
   ["side-cpu-mc", "side-ram-mc"].forEach((id) => {
@@ -1529,11 +1540,13 @@ function machineCard(d) {
   machBar("mach-ram-bar", load.ram_percent, load.ram_percent >= 90, load.ram_percent >= 75);
   const disks = machine.disks || [];
   const disk = disks.find((x) => x.key === "server") || disks[0] || {};
-  $("mach-disk").textContent = disk.free_gb == null ? "\u2013" : disk.free_gb + " GB";
-  $("mach-disk-foot").textContent = disk.mounted
-    ? "free" + (disk.total_gb ? " of " + Math.round(disk.total_gb) + " GB" : "") +
-      " \u00b7 " + (disk.used_percent == null ? "?" : disk.used_percent) + "% used"
-    : "server disk not mounted";
+  $("mach-disk").textContent = disk.free_gb == null ? "\u2013" : disk.free_gb + " GB free";
+  $("mach-disk-foot").textContent = !disk.mounted
+    ? "not mounted"
+    : (disk.total_gb
+        ? "of " + Math.round(disk.total_gb) + " GB \u00b7 " +
+          (disk.used_percent == null ? "?" : disk.used_percent) + "% used"
+        : "free");
   machBar("mach-disk-bar", disk.used_percent, disk.low,
           !disk.low && disk.used_percent != null && disk.used_percent >= 85);
   const res = (d.minecraft && d.minecraft.resources) || {};
@@ -1554,6 +1567,8 @@ async function getStatus() {
     machineCard(d);
     const stamp = $("dash-updated");
     if (stamp) stamp.textContent = "updated " + (d.time ? d.time.slice(11) : "now");
+    const liveDot = $("dash-live");
+    if (liveDot) liveDot.classList.remove("down");
     const mc = d.minecraft;
     const running = mc.launchd_state === "running" || mc.port_open;
     const players = mc.players ? `${mc.players.online} / ${mc.players.max}` : null;
@@ -2515,23 +2530,30 @@ const LAYOUT_KEY = "dash.layout.v1";
 const DASH_CARDS = {
   health: "Health",
   briefing: "Today / Briefing",
+  mail: "Mail",
+  schedule: "Schedule",
+  messages: "Messages",
   holdings: "Holdings",
   machine: "Machine",
   resources: "Resource overview",
   minecraft: "Minecraft",
   orca: "Orca",
 };
-const DASH_DEFAULT = ["health", "briefing", "holdings", "machine", "resources", "minecraft", "orca"];
+const DASH_DEFAULT = ["health", "briefing", "holdings", "mail", "schedule", "messages",
+                      "machine", "resources", "minecraft", "orca"];
 const DASH_TEMPLATES = {
   overview: { order: DASH_DEFAULT.slice(), hidden: [] },
-  system: { order: ["health", "machine", "resources", "minecraft", "orca", "briefing", "holdings"],
-            hidden: ["briefing", "holdings"] },
+  system: { order: ["health", "machine", "resources", "minecraft", "orca",
+                    "holdings", "briefing", "mail", "schedule", "messages"],
+            hidden: ["briefing", "holdings", "mail", "schedule", "messages"] },
   minimal: { order: DASH_DEFAULT.slice(),
-             hidden: ["holdings", "machine", "resources", "minecraft", "orca"] },
+             hidden: ["mail", "schedule", "messages", "holdings", "machine",
+                      "resources", "minecraft", "orca"] },
 };
 let DASH_LAYOUT = { order: DASH_DEFAULT.slice(), hidden: [] };
 let DASH_DRAG = null;
 let DASH_TIMER = null;
+let DASH_UNDO = null;
 
 function dashCard(id) {
   return document.querySelector('[data-card="' + id + '"]');
@@ -2561,12 +2583,25 @@ function dashSave() {
 function dashApply() {
   const grid = $("dash-grid"), shelf = $("dash-shelf");
   if (!grid || !shelf) return;
+  const visible = [];
   DASH_LAYOUT.order.forEach((id) => {
     const card = dashCard(id);
     if (!card) return;
-    if (DASH_LAYOUT.hidden.indexOf(id) >= 0) shelf.appendChild(card);
-    else grid.appendChild(card);
+    if (DASH_LAYOUT.hidden.indexOf(id) >= 0) {
+      if (card.parentElement !== shelf) shelf.appendChild(card);
+    } else {
+      visible.push(card);
+    }
   });
+  // Move only the cards that are out of place. Appending every card would
+  // reset the scroll position of every list inside them on each change.
+  let anchor = null;
+  visible.forEach((card) => {
+    const next = anchor ? anchor.nextElementSibling : grid.firstElementChild;
+    if (next !== card) grid.insertBefore(card, next);
+    anchor = card;
+  });
+  dashEmptyState();
   dashTools();
   dashGallery();
 }
@@ -2576,11 +2611,22 @@ function dashVisible() {
     .filter((el) => el.dataset && el.dataset.card);
 }
 
+// The empty page needs a way back: + Cards sits above it, but say so.
+function dashEmptyState() {
+  const empty = $("dash-empty");
+  if (empty) empty.hidden = dashVisible().length > 0;
+}
+
 function dashOrderFromDOM() {
-  const order = dashVisible().map((el) => el.dataset.card);
-  DASH_DEFAULT.forEach((id) => {
-    if (DASH_LAYOUT.hidden.indexOf(id) >= 0 && order.indexOf(id) < 0) order.push(id);
+  const visible = dashVisible().map((el) => el.dataset.card);
+  // Keep every hidden card in the slot it had, so it comes back there.
+  const order = [];
+  let next = 0;
+  DASH_LAYOUT.order.forEach((id) => {
+    if (DASH_LAYOUT.hidden.indexOf(id) >= 0) order.push(id);
+    else if (next < visible.length) order.push(visible[next++]);
   });
+  while (next < visible.length) order.push(visible[next++]);
   return order;
 }
 
@@ -2625,6 +2671,7 @@ function dashStep(card, dir) {
   const at = cards.indexOf(card);
   const other = cards[at + dir];
   if (at < 0 || !other) return;
+  dashRemember();
   const grid = $("dash-grid");
   if (dir < 0) grid.insertBefore(card, other);
   else grid.insertBefore(other, card);
@@ -2633,15 +2680,17 @@ function dashStep(card, dir) {
 }
 
 function dashHide(id) {
+  if (DASH_LAYOUT.hidden.indexOf(id) >= 0) return;
+  dashRemember();
   if (DASH_LAYOUT.hidden.indexOf(id) < 0) DASH_LAYOUT.hidden.push(id);
   dashApply();
   dashSave();
 }
 
 function dashShow(id) {
+  if (DASH_LAYOUT.hidden.indexOf(id) < 0) return;
+  dashRemember();
   DASH_LAYOUT.hidden = DASH_LAYOUT.hidden.filter((x) => x !== id);
-  DASH_LAYOUT.order = DASH_LAYOUT.order.filter((x) => x !== id);
-  DASH_LAYOUT.order.push(id);
   dashApply();
   dashSave();
 }
@@ -2649,7 +2698,26 @@ function dashShow(id) {
 function dashTemplate(name) {
   const t = DASH_TEMPLATES[name];
   if (!t) return;
+  dashRemember();
   DASH_LAYOUT = { order: t.order.slice(), hidden: t.hidden.slice() };
+  dashApply();
+  dashSave();
+}
+
+// One level of undo: a hide or a template is saved instantly, and without this
+// the only way back is to remember where the card was.
+function dashRemember() {
+  DASH_UNDO = JSON.stringify(DASH_LAYOUT);
+  const undo = $("dash-undo");
+  if (undo) undo.disabled = false;
+}
+
+function dashUndo() {
+  if (!DASH_UNDO) return;
+  try { DASH_LAYOUT = JSON.parse(DASH_UNDO); } catch (e) { return; }
+  DASH_UNDO = null;
+  const undo = $("dash-undo");
+  if (undo) undo.disabled = true;
   dashApply();
   dashSave();
 }
@@ -2657,20 +2725,28 @@ function dashTemplate(name) {
 function dashGallery() {
   const list = $("dash-gallery-list");
   if (!list) return;
-  list.textContent = "";
-  DASH_DEFAULT.forEach((id) => {
-    const shown = DASH_LAYOUT.hidden.indexOf(id) < 0;
-    const b = document.createElement("button");
-    b.type = "button";
+  if (!list.children.length) {
+    DASH_DEFAULT.forEach((id) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.gallery = id;
+      const dot = document.createElement("span");
+      const label = document.createElement("span");
+      label.textContent = DASH_CARDS[id];
+      b.append(dot, label);
+      // The state is read when clicked, so the button never needs rebuilding;
+      // rebuilding it would drop the focus the keyboard user just put on it.
+      b.addEventListener("click", () => {
+        if (DASH_LAYOUT.hidden.indexOf(id) >= 0) dashShow(id); else dashHide(id);
+      });
+      list.appendChild(b);
+    });
+  }
+  Array.from(list.children).forEach((b) => {
+    const shown = DASH_LAYOUT.hidden.indexOf(b.dataset.gallery) < 0;
     b.title = shown ? "Hide this card" : "Add this card";
-    const dot = document.createElement("span");
-    dot.className = shown ? "on" : "off";
-    dot.textContent = shown ? "\u25cf" : "\u25cb";
-    const label = document.createElement("span");
-    label.textContent = DASH_CARDS[id];
-    b.append(dot, label);
-    b.addEventListener("click", () => { if (shown) dashHide(id); else dashShow(id); });
-    list.appendChild(b);
+    b.firstChild.className = shown ? "on" : "off";
+    b.firstChild.textContent = shown ? "\u25cf" : "\u25cb";
   });
 }
 
@@ -2695,9 +2771,10 @@ function dashSchedule() {
   if (DASH_TIMER) clearTimeout(DASH_TIMER);
   let secs = Number(localStorage.getItem("dash.refresh") || 5);
   if (!(secs >= 5)) secs = 5;
-  DASH_TIMER = setTimeout(async () => {
-    try { await getStatus(); } finally { dashSchedule(); }
-  }, secs * 1000);
+  // Reschedule before the request settles: a request that never answers must
+  // not be the reason the poll stops. getStatus numbers its answers, so an old
+  // one that arrives late cannot overwrite a newer one.
+  DASH_TIMER = setTimeout(() => { getStatus(); dashSchedule(); }, secs * 1000);
 }
 
 function dashInit() {
@@ -2717,7 +2794,9 @@ function dashInit() {
     if (g) g.hidden = !g.hidden;
   });
   $("dash-edit").addEventListener("click", () => dashSetEditing(!dashEditing()));
+  $("dash-undo").addEventListener("click", dashUndo);
   $("dash-reset").addEventListener("click", () => dashTemplate("overview"));
+  $("dash-empty-cards").addEventListener("click", () => { $("dash-gallery").hidden = false; });
   document.querySelectorAll("[data-template]").forEach((b) =>
     b.addEventListener("click", () => dashTemplate(b.dataset.template)));
 
@@ -2744,6 +2823,7 @@ function dashInit() {
     e.preventDefault();
     const target = e.target.closest("[data-card]");
     if (target && target !== DASH_DRAG) {
+      dashRemember();
       const box = target.getBoundingClientRect();
       const after = e.clientY - box.top > box.height / 2;
       grid.insertBefore(DASH_DRAG, after ? target.nextSibling : target);
