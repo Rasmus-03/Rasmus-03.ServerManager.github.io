@@ -299,6 +299,7 @@
   .jv-spark{display:block;width:100%;height:168px}
 
   .jv-eq-label{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:#7c8ea3}
+  .jv-eq-when{margin-left:6px;font-size:10px;color:#64748b}
   .jv-eq-value{display:block;margin-top:1px;font-family:Rajdhani,system-ui,sans-serif;
                font-size:30px;font-weight:700;line-height:1.05;color:#f8fafc}
   .jv-eq-change{display:block;margin-top:2px;font-size:11.5px;color:#8fa3b8}
@@ -460,7 +461,7 @@
       </div>
       <div class="server-name">BlackBox Minecraft</div>
       <div class="info-line"><span>Software</span><span id="side-software">unknown</span></div>
-      <div class="info-line"><span>Path</span><span class="mono" id="side-path" title="/Volumes/BlackBox/minecraft-server">/Volumes/BlackBox/…</span></div>
+      <div class="info-line"><span>Path</span><span class="mono" id="side-path" title="">–</span></div>
       <div class="info-line"><span>Port</span><span id="side-port">unknown</span></div>
       <div class="info-line"><span>Server disk</span><span id="side-disk">unknown</span></div>
       <div class="info-line"><span>Mac disk</span><span id="side-disk-mac">unknown</span></div>
@@ -864,7 +865,7 @@
           <div class="field"><label class="dim" for="new-name">Name</label>
             <input class="input wide" id="new-name" placeholder="My server"></div>
           <div class="field"><label class="dim" for="new-path">Folder</label>
-            <input class="input wide" id="new-path" placeholder="/Volumes/BlackBox/new-server"></div>
+            <input class="input wide" id="new-path" placeholder="/Users/rasmus/ServerManager/new-server"></div>
           <div class="field">
             <label class="dim" for="new-port">Port</label>
             <input class="input" id="new-port" type="number" value="25565" min="1024" max="65535">
@@ -1353,7 +1354,9 @@ async function getStatus() {
       ? "Since Orca started, from its own runtime file"
       : (d.orca.uptime_source === "ps"
           ? "From ps; Orca's runtime file could not be read" : "");
-    $("orca-port").textContent = `:${d.orca.port}`;
+    // The port alone reads like a broken address; Orca Web only ever listens on
+    // this Mac's loopback, so say where it is rather than just its number.
+    $("orca-port").textContent = `127.0.0.1:${d.orca.port}`;
 
     $("net-local").textContent = `127.0.0.1:${mc.port}`;
     const joinAddress = (d.playit || {}).address || "–";
@@ -1401,6 +1404,17 @@ async function getStatus() {
     };
     drawDisk("side-disk", "server");
     drawDisk("side-disk-mac", "internal");
+
+    // Where the selected server really lives. The Server Manager app's
+    // preference is the authority, so the sidebar reads the path out of the
+    // answer; a path written into the page goes stale the moment the server
+    // moves, and then it is the page, not the preference, that is wrong.
+    const sidePath = $("side-path");
+    if (sidePath) {
+      const serverPath = (mc.active_server || {}).path || "";
+      sidePath.textContent = serverPath.replace(/^\/Users\/[^/]+\//, "~/") || "not set";
+      sidePath.title = serverPath;
+    }
 
     // CPU and RAM belong to the MacBook, not to the server running on it: the
     // sidebar answers "is this machine busy", and the server's own share sits
@@ -2544,6 +2558,7 @@ function jvChart(history, currency, plan) {
 
   return '<div class="jv-eq">' +
     '<span class="jv-eq-label">Egenkapital</span>' +
+    '<span class="jv-eq-when">pr. ' + smEsc(jvShortDay(last.date)) + '</span>' +
     '<span class="jv-eq-value">' + smEsc(jvMoney(last.value, currency)) + "</span>" + move +
     '<div class="jv-eq-plot">' +
     '<svg class="jv-spark" viewBox="0 0 ' + w + " " + h + '" preserveAspectRatio="none" ' +
@@ -2600,6 +2615,8 @@ function jvHoldings(d) {
     ...(d.deposits ? [["Deposited", jvMoney(d.deposits.net, d.deposits.currency) +
       (d.deposits.count ? " · " + d.deposits.count + " in" : "")]] : []),
     ["Positions", String(pos.length)],
+    ...(d.missing && d.missing.length
+      ? [["Unpriced", d.missing.length + " of " + pos.length]] : []),
     ...(d.cash_dkk ? [["Cash", d.cash_dkk.toFixed(2).replace(".", ",") + " DKK"]] : []),
     ...(d.plan ? [["Plan", jvMoney(d.plan.monthly, "DKK") + "/md fra " +
       jvShortDay(d.plan.since)]] : []),
@@ -2609,6 +2626,8 @@ function jvHoldings(d) {
   ] : [
     ["Value", jvMoney(d.total_value, d.currency)],
     ["P/L", jvMoney(d.total_profit, d.currency) + " · " + jvPct(d.total_profit_pct)],
+    ...(d.missing && d.missing.length
+      ? [["Unpriced", d.missing.length + " of " + pos.length]] : []),
     ["Account", d.account || "—"],
     ["Read", d.updated || "—"],
   ]).map(([k, v]) => '<div class="jv-row"><span>' + smEsc(k) + '</span><span class="jv-v">' +
@@ -2652,22 +2671,29 @@ function jvRender(d) {
   const important = real.filter((i) => i.unread || i.flagged);
 
   // ── metric boxes ──
-  $("jv-kpi-texts").textContent = String(texts.unread || 0);
-  $("jv-kpi-texts-sub").textContent = "/ " + textItems.length;
-  jvRing("jv-gauge-texts", textItems.length ? (texts.unread || 0) / textItems.length : 0);
+  // Same rule as mail below: a source that could not be read has no count to
+  // show, and a zero would pass for "nothing waiting".
+  const textsRead = texts.available === true;
+  $("jv-kpi-texts").textContent = textsRead ? String(texts.unread || 0) : "–";
+  $("jv-kpi-texts-sub").textContent = textsRead ? "/ " + textItems.length : "";
+  jvRing("jv-gauge-texts", textsRead && textItems.length ? (texts.unread || 0) / textItems.length : 0);
 
-  $("jv-kpi-mail").textContent = String(important.length);
-  $("jv-kpi-mail-sub").textContent = "/ " + real.length;
-  jvRing("jv-gauge-mail", real.length ? important.length / real.length : 0);
+  // A refused index yields no rows to count, so a zero here would read as an
+  // empty inbox. The count is unknown instead, and the ring stays undrawn
+  // rather than showing a proportion of nothing.
+  const mailRead = mail.available === true;
+  $("jv-kpi-mail").textContent = mailRead ? String(important.length) : "–";
+  $("jv-kpi-mail-sub").textContent = mailRead ? "/ " + real.length : "";
+  jvRing("jv-gauge-mail", mailRead && real.length ? important.length / real.length : 0);
 
   const upcoming = cal.next || null;
-  $("jv-kpi-cal").textContent = String(events.length);
+  $("jv-kpi-cal").textContent = cal.available ? String(events.length) : "–";
   $("jv-kpi-cal-foot").textContent = !cal.available
     ? "calendar not readable"
     : upcoming
       ? "next: " + jvNextWhen(upcoming) + " · " + upcoming.title
       : events.length ? "nothing more today" : "nothing on the calendar";
-  jvRing("jv-gauge-cal", Math.min(1, events.length / 6));
+  jvRing("jv-gauge-cal", cal.available ? Math.min(1, events.length / 6) : 0);
 
   const source = mail.source || "";
   $("jv-kpi-src").textContent = source === "imap" ? "IMAP"
@@ -2680,13 +2706,15 @@ function jvRender(d) {
   $("jv-badge").className = "jv-badge" + (degraded ? " bad" : "");
 
   // ── important mail ──
+  // A refused index still yields this panel, so its counters say "unknown"
+  // instead of zero — an unreadable inbox is not an empty one.
   const meta = [
     ["Source", source === "imap" ? "IMAP · live"
       : source === "index" ? "Mail index · read-only" : "none"],
-    ["Unread", String(mailItems.filter((i) => i.unread).length)],
-    ["Flagged", String(mailItems.filter((i) => i.flagged).length)],
+    ["Unread", mailRead ? String(mailItems.filter((i) => i.unread).length) : "–"],
+    ["Flagged", mailRead ? String(mailItems.filter((i) => i.flagged).length) : "–"],
     ["Window", "newest " + (mail.window || 0) + " per inbox"],
-    ["Filtered", hidden ? hidden + " ads or list mail" : "none"],
+    ["Filtered", !mailRead ? "–" : hidden ? hidden + " ads or list mail" : "none"],
   ];
   if ((mail.accounts || []).length) {
     meta.push(["Accounts", mail.accounts.map((a) => a.name + " " + a.unread).join(" · ")]);
