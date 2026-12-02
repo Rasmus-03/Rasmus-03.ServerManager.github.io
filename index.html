@@ -1237,9 +1237,23 @@ async function recoverTunnel() {
   if (Date.now() - RECOVER_AT < 15000) return false;
   RECOVER = (async () => {
     try {
-      for (const candidate of await tunnelCandidates()) {
-        if (!(await tunnelAlive(candidate.api))) continue;
-        API = candidate.api;
+      const seen = new Set();
+      const candidates = [];
+      for (const found of await tunnelCandidates()) {
+        if (seen.has(found.api)) continue;
+        seen.add(found.api);
+        candidates.push(found.api);
+      }
+      // The baked address is a candidate too: a stale or half-published
+      // tunnel.json must not hide an address that still answers.
+      for (const base of [API, API_BASE]) {
+        if (!base || seen.has(base)) continue;
+        seen.add(base);
+        candidates.push(base);
+      }
+      for (const api of candidates) {
+        if (!(await tunnelAlive(api))) continue;
+        API = api;
         const el = $("net-base");
         if (el) el.textContent = API;
         return true;
@@ -1478,16 +1492,16 @@ async function api(path, opts, retried) {
   }
 }
 
-$("connect-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
+async function connectSession(retried) {
   const btn = $("connect-btn");
   $("connect-msg").textContent = "Connecting…";
   btn.disabled = true;
   try {
     const res = await dashFetch(API + "/api/session", {
       method: "POST",
-      headers: { ...TUNNEL, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: $("email").value, password: $("password").value }),
+      signal: snapTimeout(12000),
     });
     if (res.status === 429) throw new Error("Too many attempts — wait a minute.");
     if (!res.ok) throw new Error(res.status === 401 ? "Wrong email or password." : `Backend answered ${res.status}.`);
@@ -1499,9 +1513,15 @@ $("connect-form").addEventListener("submit", async (e) => {
     $("net-base").textContent = API;
     getStatus(); getLog(); smLoadOrca(); briefLoad();
   } catch (err) {
+    const lost = err instanceof NoAnswer || (err && err.name === "AbortError");
+    // A login that never arrived is safe to try once on the new address; it
+    // creates nothing until the Mac answers with a session.
+    if (lost && !retried && typeof recoverTunnel === "function" && await recoverTunnel()) {
+      return connectSession(true);
+    }
     // The Mac could not be reached, but the password just typed may be the one
     // the published snapshot was sealed with: that is a way in without it.
-    if (err instanceof NoAnswer) {
+    if (lost) {
       const opened = await snapOpen($("password").value);
       if (opened) {
         $("password").value = "";
@@ -1518,6 +1538,11 @@ $("connect-form").addEventListener("submit", async (e) => {
   } finally {
     btn.disabled = false;
   }
+}
+
+$("connect-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  connectSession(false);
 });
 
 $("disconnect").addEventListener("click", () => disconnect());
