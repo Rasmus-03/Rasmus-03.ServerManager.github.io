@@ -1197,13 +1197,65 @@ async function tunnelAddress(url) {
   }
 }
 
-async function discoverTunnel() {
+async function tunnelCandidates() {
   const found = (await Promise.all([
     tunnelAddress(TUNNEL_JSON_RAW + "?ts=" + Date.now()),
     tunnelAddress(TUNNEL_JSON_PAGE + "?ts=" + Date.now())
   ])).filter(Boolean);
   found.sort((a, b) => b.at - a.at);
+  return found;
+}
+
+async function discoverTunnel() {
+  const found = await tunnelCandidates();
   return found.length ? found[0].api : API_BASE;
+}
+
+async function tunnelAlive(api) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 3500);
+  try {
+    const res = await fetch(api + "/healthz?ts=" + Date.now(),
+      { cache: "no-store", signal: ctl.signal });
+    return res.ok;
+  } catch (e) {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// A tunnel restart changes the address under an open page. The next poll
+// fails, so look the address up again and probe it before the caller retries:
+// a just-published quick-tunnel address can be seconds away from being
+// routable, and the newest timestamp is not proof that it answers yet.
+let RECOVER = null;
+let RECOVER_AT = 0;
+
+async function recoverTunnel() {
+  if (RECOVER) return RECOVER;
+  if (Date.now() - RECOVER_AT < 15000) return false;
+  RECOVER = (async () => {
+    try {
+      for (const candidate of await tunnelCandidates()) {
+        if (!(await tunnelAlive(candidate.api))) continue;
+        API = candidate.api;
+        const el = $("net-base");
+        if (el) el.textContent = API;
+        return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    } finally {
+      RECOVER_AT = Date.now();
+    }
+  })();
+  try {
+    return await RECOVER;
+  } finally {
+    RECOVER = null;
+  }
 }
 // The Mac also publishes its figures next to this page, sealed with the
 // dashboard password, for networks that block the tunnel outright. The key is
@@ -1388,7 +1440,7 @@ function snapTimeout(ms) {
   return ctrl.signal;
 }
 
-async function api(path, opts) {
+async function api(path, opts, retried) {
   const method = ((opts && opts.method) || "GET").toUpperCase();
   const cached = method === "GET" && SNAP_PATHS.includes(path);
   // Once the snapshot is what is on screen, the tunnel is known to be blocked,
@@ -1408,6 +1460,12 @@ async function api(path, opts) {
     if (!type.includes("application/json")) throw new NoAnswer(new Error("status " + res.status));
     return res;
   } catch (e) {
+    // The tunnel moved under the page: look the new address up and retry a
+    // read once. A write is only re-pointed, never repeated.
+    if (e instanceof NoAnswer) {
+      const recovered = typeof recoverTunnel === "function" && await recoverTunnel();
+      if (method === "GET" && !retried && recovered) return api(path, opts, true);
+    }
     // A write cannot be done from a file, and an answer the Mac gave must keep
     // its own words; only a request that never arrived falls back.
     if (method !== "GET" || !(e instanceof NoAnswer || (e && e.name === "AbortError"))) throw e;
