@@ -1155,7 +1155,7 @@
 
 // The Pages copy is served by GitHub, so it needs the tunnel address and its
 // own bearer session instead of the cookie the Mac's own page gets.
-const API_BASE = "https://privilege-rapid-ecommerce-refers.trycloudflare.com";
+const API_BASE = "https://transit-tablets-summit-jacksonville.trycloudflare.com";
 const LS_SESSION = "sm.session";
 // Cloudflare's tunnel needs no browser-warning bypass. The object stays the
 // place for a header a future tunnel would need; every call spreads it.
@@ -1461,14 +1461,17 @@ async function api(path, opts, retried) {
     return res;
   } catch (e) {
     // The tunnel moved under the page: look the new address up and retry a
-    // read once. A write is only re-pointed, never repeated.
-    if (e instanceof NoAnswer) {
+    // read once. A write is only re-pointed, never repeated. A dead tunnel
+    // often hangs until the request timeout aborts it, so an AbortError is a
+    // lost Mac too, not just a refused connection.
+    const lost = e instanceof NoAnswer || (e && e.name === "AbortError");
+    if (lost) {
       const recovered = typeof recoverTunnel === "function" && await recoverTunnel();
       if (method === "GET" && !retried && recovered) return api(path, opts, true);
     }
     // A write cannot be done from a file, and an answer the Mac gave must keep
     // its own words; only a request that never arrived falls back.
-    if (method !== "GET" || !(e instanceof NoAnswer || (e && e.name === "AbortError"))) throw e;
+    if (method !== "GET" || !lost) throw e;
     const fromFile = await snapGet(path);
     if (fromFile) return fromFile;
     throw e;
