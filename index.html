@@ -133,8 +133,6 @@
                      flex-wrap:wrap}
   .dash-gallery-head h2{font-size:12px;margin:0;letter-spacing:.12em;text-transform:uppercase;
                         color:var(--secondary)}
-  .dash-templates{display:flex;gap:6px;flex-wrap:wrap}
-  .dash-templates .btn{font-size:11px;padding:5px 9px;border-radius:7px}
   .dash-gallery-list{display:flex;flex-wrap:wrap;gap:8px}
   .dash-gallery-list button{display:flex;align-items:center;gap:7px;padding:6px 10px;
                             border-radius:8px;border:1px solid var(--stroke);
@@ -633,9 +631,10 @@
         <div class="dash-actions">
           <label class="dash-every">Status every
             <select id="refresh-every" title="How often /api/status is read">
-              <option value="5">5 s</option>
-              <option value="15">15 s</option>
               <option value="60">1 min</option>
+              <option value="30">30 s</option>
+              <option value="15">15 s</option>
+              <option value="5">5 s</option>
               <option value="300">5 min</option>
             </select>
           </label>
@@ -1359,6 +1358,11 @@ async function api(path, opts) {
       headers: { ...TUNNEL, ...((opts && opts.headers) || {}), Authorization: "Bearer " + SESSION },
     });
     if (res.status === 401) { disconnect("Session expired — connect again."); throw new Error("unauthorized"); }
+    // A quota page from ngrok, a captive portal or any proxy answers with HTML.
+    // That is not the Mac speaking: treat it as no answer, so the sealed copy
+    // opens instead of the page dying on a JSON parse error.
+    const type = (res.headers.get("Content-Type") || "").toLowerCase();
+    if (!type.includes("application/json")) throw new NoAnswer(new Error("status " + res.status));
     return res;
   } catch (e) {
     // A write cannot be done from a file, and an answer the Mac gave must keep
@@ -1574,6 +1578,8 @@ async function getStatus() {
   const seq = ++STATUS.seq;
   try {
     const r = await api("/api/status", { headers: { Accept: "application/json" } });
+    const type = (r.headers.get("Content-Type") || "").toLowerCase();
+    if (!type.includes("application/json")) throw new NoAnswer(new Error("status " + r.status));
     const d = await r.json();
     if (seq !== STATUS.seq) return; // a newer poll has already answered
     jvHealth(d.health);
@@ -2805,8 +2811,11 @@ function dashRefreshAll() {
 
 function dashSchedule() {
   if (DASH_TIMER) clearTimeout(DASH_TIMER);
-  let secs = Number(localStorage.getItem("dash.refresh") || 5);
-  if (!(secs >= 5)) secs = 5;
+  // 60 s by default: the tunnel charges the account for every request, and
+  // nothing on this page changes faster than that. Five seconds is still there
+  // for the times something is actually being watched.
+  let secs = Number(localStorage.getItem("dash.refresh") || 60);
+  if (!(secs >= 5)) secs = 60;
   // Reschedule before the request settles: a request that never answers must
   // not be the reason the poll stops. getStatus numbers its answers, so an old
   // one that arrives late cannot overwrite a newer one.
@@ -2818,7 +2827,7 @@ function dashInit() {
   dashApply();
   const every = $("refresh-every");
   const saved = localStorage.getItem("dash.refresh");
-  if (every && saved && ["5", "15", "60", "300"].indexOf(saved) >= 0) every.value = saved;
+  if (every && saved && ["5", "15", "30", "60", "300"].indexOf(saved) >= 0) every.value = saved;
   if (every) every.addEventListener("change", () => {
     localStorage.setItem("dash.refresh", every.value);
     dashSchedule();
@@ -2880,7 +2889,7 @@ function dashInit() {
 }
 
 dashInit();
-setInterval(() => { if (!document.hidden && TAB === "dashboard" && SESSION) smLoadOrca(); }, 5000);
+setInterval(() => { if (!document.hidden && TAB === "dashboard" && SESSION) smLoadOrca(); }, 30000);
 setInterval(() => { if (!document.hidden && TAB === "console") getLog(); }, 4000);
 // The briefing changes slower than a status poll, so it keeps its own beat, and
 // only while the Dashboard is the tab on screen.
