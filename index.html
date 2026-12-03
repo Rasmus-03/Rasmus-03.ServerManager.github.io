@@ -3766,34 +3766,37 @@ async function inLoad() {
     }
 
     const mail = d.mail || {};
+    const accounts = mail.accounts || [];
+    const items = mail.items || [];
     if (mail.available) {
-      const accounts = mail.accounts || [];
       const unread = accounts.reduce((sum, a) => sum + (a.unread || 0), 0);
       const per = mail.window || 12;
       inNote("in-mail-state", (unread ? unread + " unread" : "nothing unread") +
         " · newest " + per + " per inbox");
-      const items = mail.items || [];
-      // The API ranks real mail above advertising; the split makes that order
-      // visible instead of leaving the ads to look like inbox mail.
-      const real = items.filter((i) => !i.noise);
-      const spam = items.filter((i) => i.noise);
-      const head = accounts.map((a) => smEsc(a.name) + " · " + a.unread + " unread" +
-        (a.flagged ? " · " + a.flagged + " flagged" : "")).join("  |  ");
-      const spamHead = spam.length
-        ? '<div class="row"><span>Spam / advertising</span><span class="dim">' +
-          spam.length + " filtered · shown last</span></div>"
-        : "";
-      $("in-mail-list").innerHTML =
-        (head ? '<div class="row"><span>Accounts</span><span class="dim">' + head + "</span></div>" : "") +
-        real.map(inMailRow).join("") + spamHead + spam.map(inMailRow).join("") +
-        // A slow or half-read mailbox says so under its own list, because the
-        // counts above can be right while the rows are missing.
-        (mail.note ? '<div class="row"><span>Note</span><span class="dim">' +
-          smEsc(mail.note) + "</span></div>" : "");
-      if (!head && !items.length && !mail.note) inEmpty("in-mail-list", "no accounts answered");
     } else {
+      // A refused read can still carry the list from the last good one; the
+      // note says when it was read, so those rows are better than a blank panel.
       inNote("in-mail-state", "not readable", true);
-      inEmpty("in-mail-list", mail.note || "unavailable");
+    }
+    // The API ranks real mail above advertising; the split makes that order
+    // visible instead of leaving the ads to look like inbox mail.
+    const real = items.filter((i) => !i.noise);
+    const spam = items.filter((i) => i.noise);
+    const head = accounts.map((a) => smEsc(a.name) + " · " + a.unread + " unread" +
+      (a.flagged ? " · " + a.flagged + " flagged" : "")).join("  |  ");
+    const spamHead = spam.length
+      ? '<div class="row"><span>Spam / advertising</span><span class="dim">' +
+        spam.length + " filtered · shown last</span></div>"
+      : "";
+    $("in-mail-list").innerHTML =
+      (head ? '<div class="row"><span>Accounts</span><span class="dim">' + head + "</span></div>" : "") +
+      real.map(inMailRow).join("") + spamHead + spam.map(inMailRow).join("") +
+      // A slow or half-read mailbox says so under its own list, because the
+      // counts above can be right while the rows are missing.
+      (mail.note ? '<div class="row"><span>Note</span><span class="dim">' +
+        smEsc(mail.note) + "</span></div>" : "");
+    if (!head && !items.length && !mail.note) {
+      inEmpty("in-mail-list", mail.available ? "no accounts answered" : "unavailable");
     }
 
     const t = d.triage || {};
