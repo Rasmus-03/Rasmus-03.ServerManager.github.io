@@ -1155,7 +1155,7 @@
 
 // The Pages copy is served by GitHub, so it needs the tunnel address and its
 // own bearer session instead of the cookie the Mac's own page gets.
-const API_BASE = "https://config-protocols-players-vocals.trycloudflare.com";
+const API_BASE = "https://conscious-command-bodies-sublime.trycloudflare.com";
 const LS_SESSION = "sm.session";
 // Cloudflare's tunnel needs no browser-warning bypass. The object stays the
 // place for a header a future tunnel would need; every call spreads it.
@@ -1503,6 +1503,11 @@ async function connectSession(retried) {
       body: JSON.stringify({ email: $("email").value, password: $("password").value }),
       signal: snapTimeout(12000),
     });
+    // A stale quick-tunnel host answers with an HTML page from the edge, not
+    // JSON from the Mac. Treat that like any lost answer so the login is
+    // re-pointed at the current address instead of failing on it.
+    const type = (res.headers.get("Content-Type") || "").toLowerCase();
+    if (!type.includes("application/json")) throw new NoAnswer(new Error("status " + res.status));
     if (res.status === 429) throw new Error("Too many attempts — wait a minute.");
     if (!res.ok) throw new Error(res.status === 401 ? "Wrong email or password." : `Backend answered ${res.status}.`);
     const data = await res.json();
