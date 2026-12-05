@@ -954,7 +954,7 @@
           </div>
           <div class="field">
             <label class="dim"><input id="autorestart" type="checkbox"> Auto-restart</label>
-            <span class="dim">start it again if the process dies</span>
+            <span class="dim" id="autorestart-note">start it again if the process dies</span>
           </div>
           <div class="buttons">
             <button class="btn primary" id="srv-start"><svg class="icon"><use href="#i-play"/></svg>Start</button>
@@ -2598,15 +2598,24 @@ document.getElementById("update-download").addEventListener("click", async () =>
 /* ── auto-restart, server creation, playit ──────────────────────────────── */
 async function smLoadAutoRestart() {
   const box = document.getElementById("autorestart");
+  const note = document.getElementById("autorestart-note");
   try {
     const st = await smGet("/api/status");
-    box.checked = !!(st.minecraft || {}).autorestart;
-    box.disabled = false;
-    box.title = "";
+    const mc = st.minecraft || {};
+    // launchd's KeepAlive is already the auto-restart. Showing the app's own
+    // flag unchecked would claim the server has nobody to start it again.
+    const byLaunchd = mc.managed_by === "launchd";
+    box.checked = byLaunchd ? true : !!mc.autorestart;
+    box.disabled = byLaunchd;
+    box.title = byLaunchd ? "launchd's KeepAlive restarts the server itself" : "";
+    if (note) note.textContent = byLaunchd
+      ? "launchd's KeepAlive restarts it itself"
+      : "start it again if the process dies";
   } catch (e) {
     // A stale checkbox reads as a live setting, so take it out of play.
     box.disabled = true;
     box.title = smWhy(e);
+    if (note) note.textContent = "could not read the setting";
   }
 }
 
