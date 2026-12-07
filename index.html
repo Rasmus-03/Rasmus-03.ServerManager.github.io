@@ -2094,6 +2094,13 @@ function smAgo(sec) {
 }
 
 // What the newest Orca session is working on, straight from Orca's own index.
+function smOrcaRow(m, label) {
+  return '<div class="item"><span class="dim" style="min-width:34px">' +
+    smEsc(label) + "</span>" +
+    '<span class="grow" title="' + smEsc(m.text) + '">' + smEsc(m.text) + "</span>" +
+    '<span class="dim" style="white-space:nowrap">' + smEsc(smAgo(m.age_seconds)) + "</span></div>";
+}
+
 async function smLoadOrca() {
   const list = document.getElementById("orca-live-list");
   if (!list) return;
@@ -2192,11 +2199,7 @@ async function smLoadOrca() {
       // A current task is still an answer when no pane session was indexed.
       const taskRows = (d.recent || []).filter((m) => m.kind === "task");
       if (taskRows.length) {
-        list.innerHTML = taskRows.map((m) => (
-          '<div class="item"><span class="dim" style="min-width:34px">task</span>' +
-          '<span class="grow" title="' + smEsc(m.text) + '">' + smEsc(m.text) + "</span>" +
-          '<span class="dim" style="white-space:nowrap">' + smEsc(smAgo(m.age_seconds)) + "</span></div>"
-        )).join("");
+        list.innerHTML = taskRows.map((m) => smOrcaRow(m, "task")).join("");
         if (caption) caption.style.display = "block";
       } else {
         if (caption) caption.style.display = "none";
@@ -2231,23 +2234,23 @@ async function smLoadOrca() {
                         state: stalled ? "stalled" : (s.state === "quiet" ? "quiet"
                           : d.live ? "now" : "last") };
     const rows = d.recent || [];
-    let markedOlder = false;
-    list.innerHTML = rows.map((m) => {
-      let prefix = "";
-      // A transcript older than the current task belongs to history, not to
-      // the activity the card is reporting now. Mark the boundary once.
-      const history = m.kind !== "task" && m.kind !== "state" &&
-        (m.age_seconds == null || m.age_seconds >= 24 * 3600);
-      if (history && !markedOlder) {
-        markedOlder = true;
-        prefix = '<div class="item dim" style="font-size:10.5px;padding-top:4px">older transcript</div>';
-      }
-      return prefix +
-        '<div class="item"><span class="dim" style="min-width:34px">' +
-        smEsc(kindLabel[m.kind] || m.kind) + "</span>" +
-        '<span class="grow" title="' + smEsc(m.text) + '">' + smEsc(m.text) + "</span>" +
-        '<span class="dim" style="white-space:nowrap">' + smEsc(smAgo(m.age_seconds)) + "</span></div>";
-    }).join("") || '<div class="item dim">No messages logged yet</div>';
+    // A transcript older than the current task belongs to history, not to the
+    // activity the card is reporting now. Keep it one click away instead of in
+    // the scan path.
+    const history = (m) => m.kind !== "task" && m.kind !== "state" &&
+      (m.age_seconds == null || m.age_seconds >= 24 * 3600);
+    const current = rows.filter((m) => !history(m));
+    const older = rows.filter(history);
+    let html = current.map((m) => smOrcaRow(m, kindLabel[m.kind] || m.kind)).join("");
+    if (older.length) {
+      html += '<details style="margin-top:2px">' +
+        '<summary class="dim" style="cursor:pointer;font-size:10.5px;padding:2px 0"' +
+        ' title="earlier messages from this pane, kept for context">older transcript · ' +
+        smEsc(smAgo(older[0].age_seconds)) + "</summary>" +
+        '<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">' +
+        older.map((m) => smOrcaRow(m, kindLabel[m.kind] || m.kind)).join("") + "</div></details>";
+    }
+    list.innerHTML = html || '<div class="item dim">No messages logged yet</div>';
   } catch (e) {
     // Same language as the status card: a missing answer is not a stopped
     // Orca, so keep the last sessions on screen and say when they were true.
