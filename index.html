@@ -911,6 +911,7 @@
             <div class="row"><span>Uptime</span><span id="orca-uptime">–</span></div>
             <div class="row"><span>Panes now</span><span id="orca-panes">–</span></div>
             <div class="row" id="orca-turns-row"><span>Turns today</span><span id="orca-turns">–</span></div>
+            <div class="row" id="orca-last-task-row" style="display:none"><span>Last task</span><span id="orca-last-task">–</span></div>
             <div class="row"><span>Port</span><span id="orca-port">–</span></div>
           </div>
           <div id="orca-live" style="margin-top:12px">
@@ -2137,6 +2138,27 @@ async function smLoadOrca() {
       const rowEl = document.getElementById("orca-turns-row");
       if (rowEl) rowEl.style.display = turns.recent === false ? "none" : "";
     }
+    // Orca's orchestration tasks are activity too, and they can be newer than
+    // the newest parsed transcript. Without this row a day of tasks can look
+    // like a week of silence.
+    const lastTask = tasks.last_task;
+    const lastTaskEl = document.getElementById("orca-last-task");
+    const lastTaskRow = document.getElementById("orca-last-task-row");
+    if (lastTaskEl && lastTaskRow) {
+      if (lastTask && tasks.recent !== false &&
+          lastTask.age_seconds !== null && lastTask.age_seconds !== undefined) {
+        lastTaskEl.textContent = [lastTask.status, smAgo(lastTask.age_seconds)]
+          .filter(Boolean).join(" · ");
+        lastTaskEl.title = [lastTask.title,
+          lastTask.created_at ? "started " + smClock(lastTask.created_at) : null]
+          .filter(Boolean).join(" · ");
+        lastTaskRow.style.display = "";
+      } else {
+        lastTaskEl.textContent = "–";
+        lastTaskEl.title = "";
+        lastTaskRow.style.display = "none";
+      }
+    }
     // Counted from the same file as the list below, so a live pane cannot read
     // as "0 tasks done" with nothing to explain the contradiction.
     const panes = d.panes || {};
@@ -2217,6 +2239,8 @@ async function smLoadOrca() {
       if (turnsEl) { turnsEl.textContent = "–"; turnsEl.title = ""; }
       const rowEl = document.getElementById("orca-turns-row");
       if (rowEl) rowEl.style.display = "";
+      const taskRow = document.getElementById("orca-last-task-row");
+      if (taskRow) taskRow.style.display = "none";
       const panesEl = document.getElementById("orca-panes");
       if (panesEl) { panesEl.textContent = "–"; panesEl.title = ""; }
       list.innerHTML = '<div class="item dim">no answer from the Mac yet</div>';
