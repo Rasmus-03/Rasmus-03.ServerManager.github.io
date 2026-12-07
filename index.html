@@ -911,6 +911,7 @@
             <div class="row"><span>Uptime</span><span id="orca-uptime">–</span></div>
             <div class="row"><span>Panes now</span><span id="orca-panes">–</span></div>
             <div class="row" id="orca-turns-row"><span>Turns today</span><span id="orca-turns">–</span></div>
+            <div class="row" id="orca-tasks-row"><span>Tasks today</span><span id="orca-tasks">–</span></div>
             <div class="row"><span>Port</span><span id="orca-port">–</span></div>
           </div>
           <div id="orca-live" style="margin-top:12px">
@@ -2138,6 +2139,26 @@ async function smLoadOrca() {
       const rowEl = document.getElementById("orca-turns-row");
       if (rowEl) rowEl.style.display = turns.recent === false ? "none" : "";
     }
+    // Tasks are the other half of daily use: a day of orchestration work must
+    // not be represented only by a zero in the turns row.
+    const tasksEl = document.getElementById("orca-tasks");
+    const tasksRow = document.getElementById("orca-tasks-row");
+    if (tasksEl) {
+      if (tasks.available === false) {
+        tasksEl.textContent = "unknown";
+        tasksEl.title = tasks.note || "Orca's orchestration database could not be read";
+        if (tasksRow) tasksRow.style.display = "";
+      } else if (tasks.recent === false) {
+        if (tasksRow) tasksRow.style.display = "none";
+      } else {
+        tasksEl.textContent = tasks.completed_today == null
+          ? "–" : String(tasks.completed_today);
+        const one = tasks.completed_today === 1 ? "task" : "tasks";
+        tasksEl.title = `${tasks.completed_today} ${one} done today · ` +
+          `${tasks.completed_total} done in total`;
+        if (tasksRow) tasksRow.style.display = "";
+      }
+    }
     // Counted from the same file as the list below, so a live pane cannot read
     // as "0 tasks done" with nothing to explain the contradiction.
     const panes = d.panes || {};
@@ -2164,12 +2185,23 @@ async function smLoadOrca() {
     const note = document.getElementById("orca-live-note");
     const caption = document.getElementById("orca-live-caption");
     if (!d.available || !s) {
-      if (caption) caption.style.display = "none";
       document.getElementById("orca-live-title").textContent = "No session yet";
       document.getElementById("orca-live-title").title = "";
       document.getElementById("orca-live-meta").textContent = d.note || "Orca has not logged a session yet";
       if (note) { note.style.display = "none"; note.textContent = ""; }
-      list.innerHTML = '<div class="item dim">' + smEsc(d.note || "Nothing logged yet") + "</div>";
+      // A current task is still an answer when no pane session was indexed.
+      const taskRows = (d.recent || []).filter((m) => m.kind === "task");
+      if (taskRows.length) {
+        list.innerHTML = taskRows.map((m) => (
+          '<div class="item"><span class="dim" style="min-width:34px">task</span>' +
+          '<span class="grow" title="' + smEsc(m.text) + '">' + smEsc(m.text) + "</span>" +
+          '<span class="dim" style="white-space:nowrap">' + smEsc(smAgo(m.age_seconds)) + "</span></div>"
+        )).join("");
+        if (caption) caption.style.display = "block";
+      } else {
+        if (caption) caption.style.display = "none";
+        list.innerHTML = '<div class="item dim">' + smEsc(d.note || "Nothing logged yet") + "</div>";
+      }
       return;
     }
     // A pane that claimed "working" and then went silent is a different animal
@@ -2223,6 +2255,10 @@ async function smLoadOrca() {
       if (rowEl) rowEl.style.display = "";
       const caption = document.getElementById("orca-live-caption");
       if (caption) caption.style.display = "none";
+      const tasksEl = document.getElementById("orca-tasks");
+      if (tasksEl) { tasksEl.textContent = "–"; tasksEl.title = ""; }
+      const tasksRow = document.getElementById("orca-tasks-row");
+      if (tasksRow) tasksRow.style.display = "none";
       const panesEl = document.getElementById("orca-panes");
       if (panesEl) { panesEl.textContent = "–"; panesEl.title = ""; }
       list.innerHTML = '<div class="item dim">no answer from the Mac yet</div>';
