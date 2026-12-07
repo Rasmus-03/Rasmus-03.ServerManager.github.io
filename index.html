@@ -2150,7 +2150,9 @@ async function smLoadOrca() {
         lastTaskEl.textContent = [lastTask.status, smAgo(lastTask.age_seconds)]
           .filter(Boolean).join(" · ");
         lastTaskEl.title = [lastTask.title,
-          lastTask.created_at ? "started " + smClock(lastTask.created_at) : null]
+          lastTask.event === "completed" && lastTask.completed_at
+            ? "finished " + smClock(lastTask.completed_at)
+            : lastTask.created_at ? "started " + smClock(lastTask.created_at) : null]
           .filter(Boolean).join(" · ");
         lastTaskRow.style.display = "";
       } else {
