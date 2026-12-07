@@ -911,7 +911,7 @@
             <div class="row"><span>Uptime</span><span id="orca-uptime">–</span></div>
             <div class="row"><span>Panes now</span><span id="orca-panes">–</span></div>
             <div class="row" id="orca-turns-row"><span>Turns today</span><span id="orca-turns">–</span></div>
-            <div class="row" id="orca-last-task-row" style="display:none"><span>Last task</span><span id="orca-last-task">–</span></div>
+            <div class="row" id="orca-last-task-row" style="display:none"><span>Last Orca task</span><span id="orca-last-task">–</span></div>
             <div class="row"><span>Port</span><span id="orca-port">–</span></div>
           </div>
           <div id="orca-live" style="margin-top:12px">
@@ -919,6 +919,7 @@
                  white-space:nowrap;overflow:hidden;text-overflow:ellipsis">…</div>
             <div class="dim" id="orca-live-meta" style="font-size:11px;margin-top:2px">reading Orca…</div>
             <div class="dim" id="orca-live-note" style="font-size:11px;margin-top:4px;display:none"></div>
+            <div class="dim" id="orca-live-caption" style="font-size:10.5px;margin-top:8px;display:none">this pane's last steps</div>
             <div class="list" id="orca-live-list" style="max-height:186px"></div>
           </div>
           <p class="msg" style="margin:12px 0 0" id="orca-note">
@@ -2185,7 +2186,9 @@ async function smLoadOrca() {
     }
     const s = d.session;
     const note = document.getElementById("orca-live-note");
+    const caption = document.getElementById("orca-live-caption");
     if (!d.available || !s) {
+      if (caption) caption.style.display = "none";
       document.getElementById("orca-live-title").textContent = "No session yet";
       document.getElementById("orca-live-title").title = "";
       document.getElementById("orca-live-meta").textContent = d.note || "Orca has not logged a session yet";
@@ -2215,6 +2218,7 @@ async function smLoadOrca() {
                   s.idle_seconds !== null && s.idle_seconds !== undefined
                     ? smAgo(s.idle_seconds) : null].filter(Boolean);
     document.getElementById("orca-live-meta").textContent = meta.join(" · ");
+    if (caption) caption.style.display = "block";
     const kindLabel = { assistant: "reply", tool: "tool", user: "ask",
                         state: stalled ? "stalled" : (s.state === "quiet" ? "quiet"
                           : d.live ? "now" : "last") };
@@ -2243,6 +2247,8 @@ async function smLoadOrca() {
       if (rowEl) rowEl.style.display = "";
       const taskRow = document.getElementById("orca-last-task-row");
       if (taskRow) taskRow.style.display = "none";
+      const caption = document.getElementById("orca-live-caption");
+      if (caption) caption.style.display = "none";
       const panesEl = document.getElementById("orca-panes");
       if (panesEl) { panesEl.textContent = "–"; panesEl.title = ""; }
       list.innerHTML = '<div class="item dim">no answer from the Mac yet</div>';
