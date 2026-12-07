@@ -2241,6 +2241,10 @@ async function smLoadOrca() {
       (m.age_seconds == null || m.age_seconds >= 24 * 3600);
     const current = rows.filter((m) => !history(m));
     const older = rows.filter(history);
+    // The card polls every 30 s and replaces this list; a reader who opened
+    // the older transcript should not have it snap shut under them.
+    const historyOpen = Boolean(list.querySelector("details") &&
+      list.querySelector("details").open);
     let html = current.map((m) => smOrcaRow(m, kindLabel[m.kind] || m.kind)).join("");
     if (older.length) {
       html += '<details style="margin-top:2px">' +
@@ -2251,6 +2255,10 @@ async function smLoadOrca() {
         older.map((m) => smOrcaRow(m, kindLabel[m.kind] || m.kind)).join("") + "</div></details>";
     }
     list.innerHTML = html || '<div class="item dim">No messages logged yet</div>';
+    if (historyOpen) {
+      const disclosure = list.querySelector("details");
+      if (disclosure) disclosure.open = true;
+    }
   } catch (e) {
     // Same language as the status card: a missing answer is not a stopped
     // Orca, so keep the last sessions on screen and say when they were true.
